@@ -18,7 +18,7 @@ import {
 
 import {
   collection, getDocs, addDoc,
-  doc, getDoc, updateDoc, serverTimestamp
+doc, getDoc, updateDoc, setDoc, serverTimestamp
 } from "firebase/firestore";
 
 import * as Haptics from "expo-haptics";
@@ -376,21 +376,51 @@ function TeladoCarrinho({ navigation }) {
     return unsubscribe;
   }, [navigation]);
 
-  async function removeItem(id) {
-    try {
-      const newCart = cart.filter(item => item.id !== id);
-
-      await updateDoc(
-        doc(db, "users", auth.currentUser.uid),
-        { cart: newCart }
-      );
-
-      setCart(newCart);
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    } catch (error) {
-      Alert.alert("Erro", "Não foi possível remover o produto.");
+ 
+async function removeItem(id) {
+  try {
+    if (!auth.currentUser) {
+      return Alert.alert("Erro", "Faça login novamente.");
     }
+
+    const userRef = doc(db, "users", auth.currentUser.uid);
+
+    // Buscar o carrinho atualizado no Firebase
+    const snapshot = await getDoc(userRef);
+
+    const savedCart = snapshot.exists()
+      ? snapshot.data().cart || []
+      : [];
+
+    // Remover somente o produto selecionado
+    const newCart = savedCart.filter(
+      item => String(item.id) !== String(id)
+    );
+
+    // Salvar o carrinho atualizado
+    await setDoc(
+      userRef,
+      { cart: newCart },
+      { merge: true }
+    );
+
+    // Atualizar a tela
+    setCart(newCart);
+
+    await feedback();
+
+    Alert.alert("Sucesso", "Produto removido do carrinho!");
+
+  } catch (error) {
+    console.log("Erro ao remover produto:", error);
+
+    Alert.alert(
+      "Erro",
+      "Não foi possível remover o produto: " + error.message
+    );
   }
+}
+
 
   const total = cart.reduce(
   (sum, item) => sum + Number(item.preco ?? item.price ?? 0) * Number(item.quantity || 1),
@@ -452,27 +482,33 @@ return (
           </Text>
         }
         renderItem={({ item }) => (
-          <View style={styles.product}>
-            <Text style={styles.white}>{item.nome}</Text>
-            <Text style={styles.white}>
-              Quantidade: {item.quantity}
-            </Text>
-            <Text style={styles.price}>
-              {Number(item.preco ?? item.price ?? 0).toLocaleString("pt-BR", {
-              style: "currency",
-              currency: "BRL"
-              })}
-            </Text>
+        <View style={styles.cartItem}>
+        <Text style={styles.productName}>
+         {item.nome}
+        </Text>
 
-            <TouchableOpacity
-              style={styles.button}
-              onPress={() => removeItem(item.id)}
-            >
-              <Text style={styles.buttonText}>REMOVER</Text>
-            </TouchableOpacity>
-          </View>
+        <Text style={styles.white}>
+          Quantidade: {item.quantity}
+        </Text>
+
+        <Text style={styles.price}>
+          {Number(item.preco ?? item.price ?? 0).toLocaleString("pt-BR", {
+          style: "currency",
+          currency: "BRL"
+        })}
+        </Text>
+
+        <TouchableOpacity
+          style={styles.removeButton}
+          onPress={() => removeItem(item.id)}
+        >
+         <Text style={styles.removeButtonText}>
+        🗑 REMOVER PRODUTO
+        </Text>
+        </TouchableOpacity>
+        </View>
         )}
-      />
+        />
 
       <Text style={styles.white}>
         TOTAL: R$ {total.toFixed(2)}
@@ -797,6 +833,31 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: "bold",
     marginVertical: 10
-  }
+  },
+
+cartItem: {
+  backgroundColor: "#252525",
+  padding: 18,
+  borderRadius: 12,
+  marginVertical: 10,
+  width: "100%",
+  alignItems: "stretch"
+},
+
+removeButton: {
+  backgroundColor: "#D62828",
+  padding: 15,
+  borderRadius: 10,
+  alignItems: "center",
+  marginTop: 15,
+  width: "100%"
+},
+
+removeButtonText: {
+  color: "white",
+  fontWeight: "bold",
+  fontSize: 15
+},
+
 });
 
