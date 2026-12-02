@@ -66,30 +66,82 @@ function LoginScreen() {
   const [loading, setLoading] = useState(false);
 
   async function handleLogin() {
-    if (!email || !password) {
-      return Alert.alert("Atenção", "Preencha todos os campos.");
-    }
+  const emailLimpo = email.trim().toLowerCase();
 
-    try {
-      setLoading(true);
+  // Verificar campos vazios
+  if (!emailLimpo || !password) {
+    return Alert.alert(
+      "Atenção",
+      "Preencha todos os campos."
+    );
+  }
 
-      if (register) {
-        await createUserWithEmailAndPassword(
-          auth, email.trim(), password
-        );
-      } else {
-        await signInWithEmailAndPassword(
-          auth, email.trim(), password
-        );
-      }
+  // Validar formato do e-mail
+  const emailValido =
+    /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailLimpo);
+
+  if (!emailValido) {
+    return Alert.alert(
+      "E-mail inválido",
+      "Digite um endereço de e-mail válido. Exemplo: usuario@gmail.com"
+    );
+  }
+
+  // Verificar tamanho mínimo da senha no cadastro
+  if (register && password.length < 6) {
+    return Alert.alert(
+      "Senha inválida",
+      "A senha deve ter pelo menos 6 caracteres."
+    );
+  }
+
+  try {
+    setLoading(true);
+
+    if (register) {
+      await createUserWithEmailAndPassword(
+        auth,
+        emailLimpo,
+        password
+      );
 
       await feedback();
-    } catch (error) {
-      Alert.alert("Erro", error.message);
-    } finally {
-      setLoading(false);
+
+      Alert.alert(
+        "Cadastro realizado",
+        "Sua conta foi criada com sucesso!"
+      );
+
+    } else {
+      await signInWithEmailAndPassword(
+        auth,
+        emailLimpo,
+        password
+      );
+
+      await feedback();
     }
+
+  } catch (error) {
+    let mensagem = "Não foi possível realizar a operação.";
+
+    if (error.code === "auth/email-already-in-use") {
+      mensagem = "Este e-mail já possui uma conta cadastrada.";
+    } else if (error.code === "auth/invalid-email") {
+      mensagem = "O endereço de e-mail é inválido.";
+    } else if (error.code === "auth/weak-password") {
+      mensagem = "A senha é muito fraca.";
+    } else if (error.code === "auth/invalid-credential") {
+      mensagem = "E-mail ou senha incorretos.";
+    }
+
+    Alert.alert("Erro", mensagem);
+
+  } finally {
+    setLoading(false);
   }
+}
+  
 
   return (
     <View style={styles.container}>
